@@ -7,6 +7,7 @@ var Sampler : sampler;
 struct World_3D_Type {
   @align(16) World_View_Projection : mat4x4<f32>,
   @align(16) Eye_Position          : vec3<f32>,
+  @align(16) Volume_Density        : f32,
 };
 
 @group(0) @binding(2)
@@ -68,15 +69,6 @@ fn intersect_ray_box(ray_origin : vec3<f32>, ray_direction : vec3<f32>) -> vec2<
 
   return vec2<f32>(t_enter, t_exit);
 }
-
-/*
-fn sample_volume(position : vec3<f32>) -> f32 {
-  let p      = (position - box_min) / (box_max - box_min);
-  let voxels = textureDimensions(Texture_Volume);
-  let coords = vec3<i32>(p * vec3<f32>(voxels));
-  return textureLoad(Texture_Volume, coords, 0).r;
-}
-*/
 
 fn sample_volume(position: vec3<f32>) -> f32 {
     let p = clamp(
@@ -142,7 +134,7 @@ fn fs_main(@location(0) X : vec3<f32>,
     let mask = select(1.0, 0.0, (ray_t > t_exit) || accum_color.a >= 1.0);
 
     let sample_position = ray_origin + ray_t * ray_direction;
-    let value           = sample_volume(sample_position);
+    let value           = World_3D.Volume_Density * sample_volume(sample_position);
     let color           = transfer_function(value);
     accum_color        += mask * (1.0 - accum_color.a) * vec4<f32>(color.rgb * color.a, color.a);
     ray_t              += ray_step_size;

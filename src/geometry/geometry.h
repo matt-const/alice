@@ -113,13 +113,18 @@ fn_internal B32 skyline_packer_push(Skyline_Packer *sk, V2_U16 rect, U16 border,
 // ------------------------------------------------------------
 // #-- 3D
 
-typedef Array_V3F GEO3_Path;
+// typedef Array_V3F GEO3_Path;
+typedef struct GEO3_Path {
+  Array_V3F vertices;
+  Array_U32 control_indices;
+  Array_F32 control_times;
+} GEO3_Path;
 
 typedef struct GEO3_Surface {
   Array_V3F vertices;
   Array_U32 indices;
 } GEO3_Surface;
 
-fn_internal GEO3_Path     geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64 oversample, U64 subdiv_level);
+fn_internal GEO3_Path     geo3_build_path(Arena *arena, Array_V3F control_nodes, U64 oversample, U64 subdiv_level);
 fn_internal GEO3_Surface  geo3_build_tube(Arena *arena, GEO3_Path path, F32 radius, I32 resolution);
 

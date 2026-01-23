@@ -7,6 +7,7 @@ var Sampler : sampler;
 struct World_3D_Type {
   @align(16) World_View_Projection : mat4x4<f32>,
   @align(16) Eye_Position          : vec3<f32>,
+  @align(16) Volume_Density        : f32,
 };
 
 @group(0) @binding(2)
@@ -46,8 +47,8 @@ fn vs_main(@location(0) X : vec3<f32>,
    return out;
 }
 
-const box_min       = vec3<f32>(-1.0, -1.0, -1.0);
-const box_max       = vec3<f32>( 1.0,  1.0,  1.0);
+const box_min       = vec3<f32>(-5.0, -1.0, -1.0);
+const box_max       = vec3<f32>( 5.0,  1.0,  1.0);
 
 fn sample_volume(position: vec3<f32>) -> f32 {
     let p = clamp(

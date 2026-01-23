@@ -139,7 +139,7 @@ typedef struct PL_Bootstrap {
 
 typedef struct PL_Button {
   B32 down;
-  B32 down_first_frame;
+  B32 press;
 } PL_Button;
 
 typedef struct PL_Mouse {

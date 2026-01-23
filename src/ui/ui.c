@@ -3,6 +3,7 @@
 
 var_global struct {
   Arena         arena;
+  Arena         arena_frame;
   U64           hash_count;
   UI_Node_List *hash_array;
 
@@ -52,6 +53,7 @@ fn_internal void ui_init(FO_Font *font) {
   zero_fill(&UI_State);
 
   arena_init(&UI_State.arena);
+  arena_init(&UI_State.arena_frame);
   UI_State.hash_count = 1024;
   UI_State.hash_array = arena_push_count(&UI_State.arena, UI_Node_List, UI_State.hash_count);
 
@@ -65,13 +67,8 @@ fn_internal void ui_init(FO_Font *font) {
   UI_State.parent_stack     = arena_push_count(&UI_State.arena, UI_Node *, UI_State.parent_stack_cap);
 }
 
-fn_internal Str ui_label_from_key(UI_Key key) {
-  Str result = key.label;
-  return result;
-}
-
-fn_internal UI_Node *ui_cache(UI_Key key) {
-  U64 bucket_index   = key.id % UI_State.hash_count;
+fn_internal UI_Node *ui_cache(UI_ID id) {
+  U64 bucket_index   = id % UI_State.hash_count;
   UI_Node_List *list = UI_State.hash_array + bucket_index;
 
   UI_Node *result = 0;
@@ -80,14 +77,14 @@ fn_internal UI_Node *ui_cache(UI_Key key) {
     list->last  = list->first;
 
     result      = list->last;
-    result->key = (UI_Key) { .id = key.id, .label = arena_push_str(&UI_State.arena, key.label) };
+    result->id = id;
 
-    log_debug("Created UI element '%.*s' with id # %u", str_expand(result->key.label), result->key.id);
+    log_debug("Created UI element with id # %u", result->id);
 
   } else {
     UI_Node *entry = list->first;
     while (entry) {
-      if (entry->key.id == key.id) {
+      if (entry->id == id) {
         result = entry;
         break;
       }
@@ -96,9 +93,9 @@ fn_internal UI_Node *ui_cache(UI_Key key) {
         list->last->hash_next  = arena_push_type(&UI_State.arena, UI_Node);
         list->last             = list->last->hash_next;
         result                 = list->last;
-        result->key            = (UI_Key) { .id = key.id, .label = arena_push_str(&UI_State.arena, key.label) };
+        result->id             = id;
 
-        log_debug("(Hash-Collision) Created UI element '%.*s' with id # %u", str_expand(result->key.label), result->key.id);
+        log_debug("(Hash-Collision) Created UI element with id # %u", result->id);
       }
 
       entry = entry->hash_next;
@@ -166,26 +163,52 @@ fn_internal void ui_node_update_tree(UI_Node *node, UI_Node *parent) {
 }
 
 fn_internal void ui_node_update_response(UI_Node *node) {
-  zero_fill(&node->response);
+  UI_Response *response = &node->response;
+
+  response->hover     = 0;
+  response->down      = 0;
+  response->press     = 0;
+  response->release   = 0;
+  response->in_region = 0;
 
   V2F mouse  = pl_input()->mouse.position;
   R2F region = node->solved.region_absolute;
 
   if (r2f_contains_v2f(region, mouse)) {
+    response->in_region = 1;
+
     if (node->flags & UI_Flag_Response_Hover) {
-      node->response.hover = 1;
+      response->hover = 1;
     }
 
     if (pl_input()->mouse.left.down) {
-      if (pl_input()->mouse.left.down_first_frame) {
+      if (pl_input()->mouse.left.press) {
         if (node->flags & UI_Flag_Response_Press) {
-          node->response.press = 1;
+          response->press = 1;
         }
+
+        // if (node->flags & UI_Flag_Response_Drag) {
+          response->drag = 1;
+          response->drag_origin = pl_input()->mouse.position;
+          response->drag_position = response->drag_origin;
+        // }
       }
 
       if (node->flags & UI_Flag_Response_Down) {
-        node->response.down = 1;
+        response->down = 1;
       } 
+    }
+  }
+
+  if (response->drag) {
+    response->down = 1;
+
+    response->drag_change   = v2f_sub(pl_input()->mouse.position, response->drag_position);
+    response->drag_position = pl_input()->mouse.position;
+    if (!pl_input()->mouse.left.down) {
+      response->drag          = 0;
+      response->drag_change   = v2f(0, 0);
+      response->drag_position = v2f(0, 0);
     }
   }
 }
@@ -263,13 +286,13 @@ fn_internal UI_Node *ui_node_push(Str label, UI_Flags flags) {
     parent = ui_parent_current();
   }
 
-  UI_ID    parent_id = parent ? parent->key.id : 0;
+  UI_ID    parent_id = parent ? parent->id : 0;
   UI_ID    id        = ui_node_id(label, parent_id);
-  UI_Key   key       = (UI_Key) { .id = id, .label = label };
-  UI_Node *node      = ui_cache(key);
+  UI_Node *node      = ui_cache(id);
 
   node->flags       = flags;
   node->draw.font   = ui_font_current();
+  node->label       = arena_push_str(&UI_State.arena_frame, label);
 
   ui_node_update_response   (node);
   ui_node_update_tree       (node, parent);
@@ -300,7 +323,16 @@ fn_internal void ui_solve_label(UI_Node *node) {
       ui_solve_label(it);
     }
 
-    node->solved.label = ui_label_from_key(node->key);
+    if (str_contains(node->label, str_lit("##"))) {
+      U32 it = 0;
+      while (node->label.txt[it] != '#') {
+        it++;
+      }
+
+      node->solved.text = str_slice(node->label, 0, it);
+    } else {
+      node->solved.text = node->label;
+    }
   }
 }
 
@@ -322,12 +354,13 @@ fn_internal void ui_solve_layout_size_known_for_axis(UI_Node *node, Axis2 axis) 
     switch (size.type) {
       case UI_Size_Type_Fixed: {
         node->solved.size.dat[axis] = size.value;
+        node->solved.size.dat[axis] += 2.f * node->layout.gap_border[axis];
         ui_size_animate(node, axis);
       } break;
 
       case UI_Size_Type_Text: {
         if (axis == Axis2_X) {
-          node->solved.size.dat[axis] = fo_text_width(node->draw.font, node->solved.label);
+          node->solved.size.dat[axis] = fo_text_width(node->draw.font, node->solved.text);
           node->solved.size.dat[axis] += 2.f * node->layout.gap_border[Axis2_X];
         } else {
           node->solved.size.dat[axis] = node->draw.font->metric_height;
@@ -578,7 +611,7 @@ fn_internal void ui_draw(UI_Node *node, UI_Draw_Context *context) {
       V2F position = region_inner_fill.min;
       V2F size     = v2f_sub(region_inner_fill.max, region_inner_fill.min);
       if (size.x >= 0.1f) {
-        g2_draw_rect_rounded(position, size, size.x/2, .segments=6, .color = rgb_color);
+        g2_draw_rect_rounded(position, size, size.x/4, .segments=5, .color = rgb_color);
       }
     }
 
@@ -593,10 +626,10 @@ fn_internal void ui_draw(UI_Node *node, UI_Draw_Context *context) {
       V2F text_at = v2f_add(region.min, v2f(0, -node->draw.font->metric_descent));
       text_at = v2f_add(text_at, v2f(node->layout.gap_border[Axis2_X], node->layout.gap_border[Axis2_Y]));
 
-      g2_draw_text(node->solved.label, node->draw.font, v2f_add(text_at, v2f(1, -1)), .color = v4f(0, 0, 0, opacity * .6f));
+      g2_draw_text(node->solved.text, node->draw.font, v2f_add(text_at, v2f(1, -1)), .color = v4f(0, 0, 0, opacity * .6f));
 
       text_at = v2f_add(text_at, v2f_lerp(node->animation.down_t, v2f(0, 0), v2f(1.f, -1.f)));
-      g2_draw_text(node->solved.label, node->draw.font, text_at, .color = v4f(1, 1, 1, opacity));
+      g2_draw_text(node->solved.text, node->draw.font, text_at, .color = v4f(1, 1, 1, opacity));
     }
 
     UI_Draw_Context child_context = {
@@ -625,7 +658,11 @@ fn_internal void ui_frame_begin(void) {
 
   UI_State.context = 0;
 
+#if 0
   UI_State.debug_mode = pl_input()->keyboard.state[PL_KB_F2];
+#else
+  UI_State.debug_mode = 0;
+#endif
   UI_State.debug_rng = 1234;
 }
 
@@ -648,9 +685,12 @@ fn_internal void ui_frame_end(void) {
     ui_draw   (it, &draw_context);
   }
 
-  // NOTE(cmat): Solve and draw context menu
+  // NOTE(cmat): Solve and draw context menu.
   ui_solve  (UI_State.context);
   ui_draw   (UI_State.context, &draw_context);
+
+  // NOTE(cmat): Reset frame arena.
+  arena_clear(&UI_State.arena_frame);
 }
 
 // ------------------------------------------------------------
@@ -659,12 +699,24 @@ typedef U32 UI_Container_Mode;
 enum {
   UI_Container_Mode_None, // NOTE(cmat): Invisible
   UI_Container_Mode_Box,
+  UI_Container_Mode_Float,
 };
 
 fn_internal UI_Node *ui_container(Str label, UI_Container_Mode mode, Axis2 layout_direction, UI_Size size_x, UI_Size size_y) {
   UI_Flags flags = 0;
 
   switch (mode) {
+    case UI_Container_Mode_Float: {
+      flags = UI_Flag_Response_Hover  |
+              UI_Flag_Response_Down   |
+              UI_Flag_Draw_Background |
+              UI_Flag_Layout_Float_X  |
+              UI_Flag_Layout_Float_Y  |
+              UI_Flag_Animation_Grow_X |
+              UI_Flag_Animation_Grow_Y |
+              UI_Flag_Draw_Clip_Content |
+              UI_Flag_Draw_Border;
+    } break;
     case UI_Container_Mode_Box: {
       flags = UI_Flag_Response_Hover  |
               UI_Flag_Response_Down   |
@@ -678,18 +730,10 @@ fn_internal UI_Node *ui_container(Str label, UI_Container_Mode mode, Axis2 layou
   node->layout.size[Axis2_X]       = size_x;
   node->layout.size[Axis2_Y]       = size_y;
 
-  if (mode == UI_Container_Mode_Box) {
-#if 1
+  if (mode == UI_Container_Mode_Box || mode == UI_Container_Mode_Float) {
     node->layout.gap_border[Axis2_X] = 4;
     node->layout.gap_border[Axis2_Y] = 4;
     node->layout.gap_child           = 2;
-#else
-  node->layout.gap_border[Axis2_X] = 20;
-  node->layout.gap_border[Axis2_Y] = 20;
-  node->layout.gap_child           = 10;
-
-
-#endif
   }
 
   node->palette.idle  = hsv_u32(200, 10, 10 + 5);
@@ -742,6 +786,8 @@ fn_internal UI_Response ui_checkbox(Str label, B32 *value) {
     UI_Parent_Scope(container) {
       ui_label(label);
 
+      // ui_container(str_lit("pad"), UI_Container_Mode_None, Axis2_X, UI_Size_Fill, UI_Size_Fit);
+
       UI_Flags flags =
         UI_Flag_Response_Hover   |
         UI_Flag_Response_Down    |
@@ -792,13 +838,14 @@ fn_internal UI_Response ui_checkbox(Str label, B32 *value) {
   return response;
 }
 
-fn_internal void ui_f32_edit(Str label, F32 *value) {
+fn_internal void ui_f32_edit(Str label, F32 *value, F32 value_min, F32 value_max, F32 step) {
   UI_Parent_Scope(ui_container(label, UI_Container_Mode_None, Axis2_X, UI_Size_Fit, UI_Size_Fit)) {
-    ui_label(str_lit("label"));
+    ui_label(label);
 
     UI_Flags flags = 
       UI_Flag_Response_Hover   |
       UI_Flag_Response_Down    |
+      UI_Flag_Response_Drag    |
       UI_Flag_Response_Press   |
       UI_Flag_Draw_Background  |
       UI_Flag_Draw_Border      |
@@ -808,10 +855,16 @@ fn_internal void ui_f32_edit(Str label, F32 *value) {
     Str  button_label = { .txt = (U08 *)button_label_buffer, .len = 0 };
     button_label.len  = stbsp_snprintf(button_label_buffer, 512, "%.2f###button", *value);
 
-    *value += 1.0f;
-
     UI_Node *node = ui_node_push(button_label, flags);
-    node->layout.size[Axis2_X]       = UI_Size_Text;
+
+    char largest_label_size[512] = { };
+    stbsp_snprintf(largest_label_size, 512, "%.2f", value_max);
+    F32 width = fo_text_width(node->draw.font, str_from_cstr(largest_label_size));
+
+    stbsp_snprintf(largest_label_size, 512, "%.2f", value_min);
+    width = f32_max(width, fo_text_width(node->draw.font, str_from_cstr(largest_label_size)));
+
+    node->layout.size[Axis2_X]       = UI_Size_Fixed(width);
     node->layout.size[Axis2_Y]       = UI_Size_Text;
     node->layout.gap_border[Axis2_X] = fo_em(node->draw.font, .25f);
     node->layout.gap_border[Axis2_Y] = fo_em(node->draw.font, .1f);
@@ -819,5 +872,9 @@ fn_internal void ui_f32_edit(Str label, F32 *value) {
     node->palette.idle  = hsv_u32(235, 27, 25);
     node->palette.hover = hsv_u32(235, 24, 44);
     node->palette.down  = hsv_u32(235, 10, 15);
+
+    if (node->response.drag) {
+      *value = f32_clamp(*value + step * node->response.drag_change.x, value_min, value_max);
+    }
   }
 }

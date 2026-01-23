@@ -59,11 +59,11 @@ fn_internal void macos_update_input(PL_Input *input) {
 
   // NOTE(cmat): Mouse buttons.
   NSUInteger mouse_buttons = [NSEvent pressedMouseButtons];
-  input->mouse.left.down_first_frame    = (mouse_buttons & (1 << 0)) && !input->mouse.left.down;
+  input->mouse.left.press    = (mouse_buttons & (1 << 0)) && !input->mouse.left.down;
   input->mouse.left.down                = (mouse_buttons & (1 << 0));
-  input->mouse.right.down_first_frame   = (mouse_buttons & (1 << 1)) && !input->mouse.right.down;
+  input->mouse.right.press   = (mouse_buttons & (1 << 1)) && !input->mouse.right.down;
   input->mouse.right.down               = (mouse_buttons & (1 << 1));
-  input->mouse.middle.down_first_frame  = (mouse_buttons & (1 << 2)) && !input->mouse.middle.down;
+  input->mouse.middle.press  = (mouse_buttons & (1 << 2)) && !input->mouse.middle.down;
   input->mouse.middle.down              = (mouse_buttons & (1 << 2));
 }
 

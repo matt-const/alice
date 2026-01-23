@@ -7,9 +7,8 @@
 // ------------------------------------------------------------
 // #-- 3D Geometry Construction.
 
-#if 0
 
-fn_internal GEO3_Path geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64 oversample, U64 subdiv_level) {
+fn_internal GEO3_Path geo3_build_path(Arena *arena, Array_V3F control_nodes, U64 oversample, U64 subdiv_level) {
 
   GEO3_Path result = {};
   Scratch scratch = { };
@@ -37,7 +36,8 @@ fn_internal GEO3_Path geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64
       For_U64 (it, oversample) {
         F32 t          = (F32)(it + 1) / (F32)oversample;
         V3F tangent    = v3f_spline_catmull_dt(t, p1, p2, p3, p4);
-        curvature_sum += f32_abs(acosf(v3f_dot(v3f_noz(last_tangent), v3f_noz(tangent))));
+        // curvature_sum += f32_abs(f32_acos(v3f_dot(v3f_noz(last_tangent), v3f_noz(tangent))));
+        curvature_sum += 1.f - f32_abs(v3f_dot(v3f_noz(last_tangent), v3f_noz(tangent)));
 
         array_push(&node_weights, curvature_sum);
         last_tangent = tangent;
@@ -57,7 +57,9 @@ fn_internal GEO3_Path geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64
     }
 
     // NOTE(cmat): Allocate result, perform subdivision.
-    array_reserve(arena, &result, node_subdiv_count);
+    array_reserve(arena, &result.vertices, node_subdiv_count);
+    array_reserve(arena, &result.control_indices, node_subdiv_count);
+    array_reserve(arena, &result.control_times, node_subdiv_count);
 
     U64 node_subdiv_at = 0;
     For_U64(it_control, control_nodes.len - 1) {
@@ -70,7 +72,10 @@ fn_internal GEO3_Path geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64
         U32 step_count = node_subdivs.dat[node_subdiv_at++];
         For_U32(step, step_count) {
           F32 t = ((F32)step / (F32)step_count + (F32)it) / (F32)oversample;
-          array_push(&result, v3f_spline_catmull(t, p1, p2, p3, p4));
+
+          array_push(&result.vertices,        v3f_spline_catmull(t, p1, p2, p3, p4));
+          array_push(&result.control_indices, (U32)it_control);
+          array_push(&result.control_times,   t);
         }
       }
     }
@@ -79,7 +84,8 @@ fn_internal GEO3_Path geo3_build_path(Arena *arena, GEO3_Path control_nodes, U64
   return result;
 }
 
-fn_internal GEO3_Surface geo3_build_tube (Arena *arena, GEO3_Path path, F32 radius, I32 resolution) {
+fn_internal GEO3_Surface geo3_build_tube (Arena *arena, GEO3_Path geo_path, F32 radius, I32 resolution) {
+  Array_V3F path = geo_path.vertices;
   Assert(path.len > 1, "need at least 2 path nodes to construct a tube");
 
   U64 vertex_count  = resolution * path.len;
@@ -149,4 +155,3 @@ fn_internal GEO3_Surface geo3_build_tube (Arena *arena, GEO3_Path path, F32 radi
   return surface;
 }
 
-#endif

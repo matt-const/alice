@@ -20,25 +20,26 @@ enum {
 
   UI_Flag_Response_Press          = 1 << 2, // NOTE(cmat): A press triggers ONCE, after a mouse click.
   UI_Flag_Response_Release        = 1 << 3, // NOTE(cmat): A release triggers ONCE, after the mouse is released.
+  UI_Flag_Response_Drag           = 1 << 4,
 
   // NOTE(cmat): Layout.
-  UI_Flag_Layout_Float_X          = 1 << 4,
-  UI_Flag_Layout_Float_Y          = 1 << 5,
+  UI_Flag_Layout_Float_X          = 1 << 5,
+  UI_Flag_Layout_Float_Y          = 1 << 6,
 
   // NOTE(cmat): Draw flags.
-  UI_Flag_Draw_Background         = 1 << 6,
-  UI_Flag_Draw_Shadow             = 1 << 7,
-  UI_Flag_Draw_Rounded            = 1 << 8,
-  UI_Flag_Draw_Label              = 1 << 9,
-  UI_Flag_Draw_Clip_Content       = 1 << 10,
-  UI_Flag_Draw_Content_Hook       = 1 << 11,
-  UI_Flag_Draw_Border             = 1 << 12,
-  UI_Flag_Draw_Inner_Fill         = 1 << 13,
+  UI_Flag_Draw_Background         = 1 << 7,
+  UI_Flag_Draw_Shadow             = 1 << 8,
+  UI_Flag_Draw_Rounded            = 1 << 9,
+  UI_Flag_Draw_Label              = 1 << 10,
+  UI_Flag_Draw_Clip_Content       = 1 << 11,
+  UI_Flag_Draw_Content_Hook       = 1 << 12,
+  UI_Flag_Draw_Border             = 1 << 13,
+  UI_Flag_Draw_Inner_Fill         = 1 << 14,
 
   // NOTE(cmat): Animation flags.
-  UI_Flag_Animation_Grow_X        = 1 << 14,
-  UI_Flag_Animation_Grow_Y        = 1 << 15,
-  UI_Flag_Animation_Fade_In       = 1 << 16,
+  UI_Flag_Animation_Grow_X        = 1 << 15,
+  UI_Flag_Animation_Grow_Y        = 1 << 16,
+  UI_Flag_Animation_Fade_In       = 1 << 17,
 };
 
 typedef struct UI_Response {
@@ -46,6 +47,13 @@ typedef struct UI_Response {
   B32 down;
   B32 press;
   B32 release;
+
+  B32 drag;
+  V2F drag_origin;
+  V2F drag_position;
+  V2F drag_change;
+
+  B32 in_region;
 } UI_Response;
 
 typedef U32 UI_Size_Type;
@@ -103,7 +111,7 @@ typedef struct UI_Animation {
 
 // NOTE(cmat): Solved location, size.
 typedef struct UI_Solved {
-  Str label;
+  Str text;
   V2F size;
   V2F position_relative;
   R2F region_absolute;
@@ -120,16 +128,14 @@ typedef struct UI_Node_Tree {
 } UI_Node_Tree;
 
 typedef U32 UI_ID;
-typedef struct UI_Key {
-  UI_ID id;
-  Str   label;
-} UI_Key;
-
 typedef struct UI_Node {
   UI_Node          *hash_next;
   UI_Node          *overlay_next;
   U64               frame_index;
-  UI_Key            key;
+
+  UI_ID             id;
+  Str               label;
+
   UI_Flags          flags;
   UI_Node_Tree      tree;
   UI_Layout         layout;

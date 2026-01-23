@@ -33,6 +33,9 @@
 #include "figtree_regular.c"
 #include "font_awesome_7_solid.c"
 
+#include "tokenizer/tokenizer.h"
+#include "tokenizer/tokenizer.c"
+
 U32 fps_at = 0;
 F32 fps_ring[200] = { };
 
@@ -43,7 +46,7 @@ F32 fps_ring[200] = { };
 #define ICON_FA_FORWARD_STEP  "\xef\x81\x91" // U+f051
 #define ICON_FA_FONT          "\xef\x80\xb1" // U+f031
 #define ICON_FA_EYE           "\xef\x81\xae" // U+f06e
-#define ICON_FA_EYE_SLASH     "\xef\x81\xb0"	// U+f070
+#define ICON_FA_EYE_SLASH     "\xef\x81\xb0"// U+f070
 
 #define ICON_FA_FILE          "\xef\x85\x9b" // U+f15b
 #define ICON_FA_CUBE          "\xef\x86\xb2" // U+f1b2
@@ -83,7 +86,8 @@ B32          hsv_map_update = 0;
 
 B32          slice_mode = 0;
 
-F32 slice_timer = 0;
+F32 slice_height   = 0;
+F32 volume_density = 4.0;
 
 #if 1
 var_global Str files[] = {
@@ -240,6 +244,7 @@ fn_internal void draw_viewport(UI_Response *response, R2F draw_region, void *use
   R_Constant_Buffer_World_3D test_world = {
     .World_View_Projection = world_view_projection,
     .Eye_Position          = camera.computed_position_m,
+    .Volume_Density        = volume_density,
   };
 
   world_buffer = r_buffer_allocate(sizeof(R_Constant_Buffer_World_3D), R_Buffer_Mode_Static);
@@ -409,8 +414,6 @@ fn_internal void next_frame(B32 first_frame, PL_Render_Context *render_context) 
     r_buffer_download(slice_index_buffer, 0, sizeof(slice_indices), slice_indices);
   }
 
-  slice_timer += 2.f * pl_display()->frame_delta;
-  F32 slice_height = f32_sin(slice_timer);
   R_Vertex_XUC_3D slice_vertices[] = {
     { .X = v3f(-5, slice_height, -1), .U = v2f(0.f, 0.f),  .C = abgr_u32_from_rgba_premul(v4f(1.f, 1.f, 1.f, 1.f)), },
     { .X = v3f(+5, slice_height, -1), .U = v2f(1.f, 0.f),  .C = abgr_u32_from_rgba_premul(v4f(1.f, 1.f, 1.f, 1.f)), },
@@ -481,12 +484,12 @@ fn_internal void next_frame(B32 first_frame, PL_Render_Context *render_context) 
 
   ui_frame_begin();
 
-  if (pl_input()->mouse.right.down_first_frame) {
+  if (pl_input()->mouse.right.press) {
     context_menu = 1;
     context_menu_at = v2f(pl_input()->mouse.position.x, pl_display()->resolution.y - pl_input()->mouse.position.y);
   }
 
-  if (context_menu && pl_input()->mouse.left.down_first_frame) {
+  if (context_menu && pl_input()->mouse.left.press) {
     context_menu = 0;
   }
 
@@ -526,15 +529,16 @@ fn_internal void next_frame(B32 first_frame, PL_Render_Context *render_context) 
           ui_button(str_lit("Mode"));
         }
 
+        ui_checkbox(str_lit("Slice Mode"), &slice_mode);
         if (ui_checkbox(str_lit("hsv colormap"), &hsv_map).press) {
           hsv_map_update = 1;
-          // hsv_map = !hsv_map;
         }
 
-        ui_checkbox(str_lit("slice mode"), &slice_mode);
-
-        var_local_persist F32 test = 0;
-        ui_f32_edit(str_lit("test"), &test);
+        if (!slice_mode) {
+          ui_f32_edit(str_lit("Volume Density"), &volume_density, 0.f, 10.f, .1f);
+        } else {
+          ui_f32_edit(str_lit("Slice Height"), &slice_height, -1.f, 1.f, .01f);
+        }
       }
     }
 
@@ -551,7 +555,6 @@ fn_internal void next_frame(B32 first_frame, PL_Render_Context *render_context) 
         }
 
         // ui_dropdown(str_lit("View"));
-
         // ui_button(str_lit("Render"));
       }
 
@@ -639,5 +642,30 @@ fn_internal void pl_entry_point(Array_Str command_line, PL_Bootstrap *boot) {
 
   logger_push_hook(logger_write_entry_standard_stream, logger_format_entry_minimal);
   log_co_context();
+
+
+  TK_Tokenizer tk = { };
+  tk_tokenizer_init(&tk, str_lit(
+    "// This is a comment   \n"
+    "+"
+    "/* multiline           \n"
+    "   comment           */\n"
+    "--"
+    "/* this                \n"
+    "   one is /* nested */ \n"
+    "*/                     \n"
+    " char = 'i'\n"
+    "String some_value = \"some expression\" \n"
+    "some_char_value = 't'\n"
+    "++ -- >> << !=!*@#!)@%&^%+%=!+@=+=-=>>=\n"
+
+));
+
+  TK_Token token = { };
+  for (;;) {
+    token = tk_tokenizer_next(&tk);
+    log_info("[%.*s]: %.*s", str_expand(tk_str_from_type(token.type)), str_expand(token.text));
+    if (token.type == TK_Type_End_Of_Stream) break;
+  }
 } 
 

@@ -336,7 +336,20 @@ typedef struct {
 #if COMPILER_CLANG || COMPILER_GCC
 force_inline fn_internal void memory_copy    (void *dst, void *src, U64 bytes) { __builtin_memcpy(dst, src, bytes); }
 force_inline fn_internal void memory_fill    (void *dst, U08 fill, U64 bytes)  { __builtin_memset(dst, fill, bytes); }
-force_inline fn_internal B32  memory_compare (void *lhs, void *rhs, U64 bytes) { return __builtin_memcmp(lhs, rhs, bytes) == 0; }
+// force_inline fn_internal B32  memory_compare (void *lhs, void *rhs, U64 bytes) { return __builtin_memcmp(lhs, rhs, bytes) == 0; }
+
+inline fn_internal B32 memory_compare (void *lhs, void *rhs, U64 bytes) {
+  U08 *a = (U08 *)lhs;
+  U08 *b = (U08 *)rhs;
+
+  For_U64(it, bytes) {
+    if (a[it] != b[it]) {
+      return 0;
+    }
+  }
+  
+  return 1;
+}
 
 #elif COMPILER_MSVC
 # pragma intrinsic(__movsb)
@@ -535,9 +548,9 @@ inline fn_internal B32 char_is_alpha      (I08 c) { return c >= 'A' && c <= 'z';
 inline fn_internal B32 char_is_number     (I08 c) { return c >= '0' && c <= '9'; }
 inline fn_internal B32 char_is_upper      (I08 c) { return c >= 'A' && c <= 'Z'; }
 inline fn_internal B32 char_is_lower      (I08 c) { return c >= 'a' && c <= 'z'; }
-inline fn_internal B32 char_is_whitespace (I08 c) { return c == ' ' || c == 't' || c == 'r' || c == 'n'; }
+inline fn_internal B32 char_is_whitespace (I08 c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 inline fn_internal B32 char_is_visible    (I08 c) { return c >= '!' && c <= '~'; }
-inline fn_internal B32 char_is_linefeed   (I08 c) { return c == 'r' || c == 'n'; }
+inline fn_internal B32 char_is_linefeed   (I08 c) { return c == '\r' || c == '\n'; }
 inline fn_internal I08 char_to_upper      (I08 c) { return !char_is_alpha(c) ? c : (c >  'Z' ? c - ('A' - 'a') : c); }
 inline fn_internal I08 char_to_lower      (I08 c) { return !char_is_alpha(c) ? c : (c <= 'Z' ? c + ('A' - 'a') : c); }
 

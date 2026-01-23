@@ -15,13 +15,14 @@ typedef R_Resource R_Sampler;
 typedef R_Resource R_Pipeline;
 
 // NOTE(cmat): Invalid resource handles.
-
+#if 0
 var_external R_Shader       R_Shader_Invalid;
 var_external R_Buffer       R_Buffer_Invalid;
 var_external R_Texture_2D   R_Texture_2D_Invalid;
 var_external R_Texture_3D   R_Texture_2D_Invalid;
 var_external R_Sampler      R_Sampler_Invalid;
 var_external R_Pipeline     R_Pipeline_Invalid;
+#endif
 
 typedef U32 R_Buffer_Mode;
 enum {
@@ -249,5 +250,6 @@ typedef struct {
 typedef struct {
   alignas(16) M4F World_View_Projection;
   alignas(16) V3F Eye_Position;
+  alignas(16) F32 Volume_Density;
 } R_Constant_Buffer_World_3D;
 

@@ -875,6 +875,13 @@ function wasm_module_load(wasm_bytecode) {
       const cpu_logical_cores = navigator.hardwareConcurrency;
       wasm_context.export_table.wasm_entry_point(cpu_logical_cores);
 
+      // NOTE(cmat): Add test genomes
+      // genome_0 = [ [ x, y, z ], [ x, y, z ], [ x, y, z ], ... ]
+
+      // wasm_genome_push("Genome 0", genome_0);
+      // wasm_genome_push("Genome 1", genome_0);
+
+
       // NOTE(cmat): Start animation frame requests
       wasm_context.frame_time_last = 0;
       canvas_next_frame(0);
